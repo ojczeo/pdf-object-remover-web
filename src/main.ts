@@ -153,6 +153,7 @@ app.innerHTML = `
         <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
         <dt>Delete selected object</dt><dd><kbd>Delete</kbd> / <kbd>Backspace</kbd></dd>
       </dl>
+      <p class="mb-2 text-sm standalone-shortcuts" hidden>In the installed app, you can also press O, S, Z, H, +, − or 0 without Ctrl or ⌘.</p>
       <p class="text-sm">Over the preview, pinch or hold Ctrl or ⌘ and scroll to zoom.</p>
       <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
     </dialog>
@@ -227,6 +228,11 @@ let isBusy = false;
 type ThemePreference = "system" | "light" | "dark";
 let themePreference: ThemePreference = "system";
 const darkModePreference = window.matchMedia("(prefers-color-scheme: dark)");
+
+const standaloneMode = window.matchMedia("(display-mode: standalone)");
+const standaloneHelp = get<HTMLElement>(".standalone-shortcuts");
+standaloneHelp.hidden = !standaloneMode.matches;
+standaloneMode.addEventListener("change", () => { standaloneHelp.hidden = !standaloneMode.matches; });
 
 const shortcutsDialog = get<HTMLDialogElement>("#shortcuts-dialog");
 get<HTMLButtonElement>("#shortcuts-button").addEventListener("click", () => shortcutsDialog.showModal());
@@ -309,8 +315,17 @@ get<HTMLButtonElement>("#history-button").addEventListener("click", showHistory)
 
 window.addEventListener("keydown", (event) => {
   if (previewDialog.open || shortcutsDialog.open || elements.supportDialog.open) return;
-  if (event.defaultPrevented || event.isComposing || event.altKey) return;
-  if ((event.metaKey || event.ctrlKey) && client && !isBusy && !historyDialog.open) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || (event.ctrlKey && event.metaKey)) return;
+  const target = event.target;
+  const editing = target instanceof HTMLElement && (target.isContentEditable ||
+    target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
+  // Standalone Chrome may consume system shortcuts before dispatching keydown.
+  // Provide unmodified equivalents there, but never while entering form data.
+  const modified = event.metaKey || event.ctrlKey;
+  const standaloneKey = !modified && !editing && !(target instanceof HTMLSelectElement) && standaloneMode.matches;
+  const command = modified || standaloneKey;
+  const key = event.key.toLowerCase();
+  if (command && client && !isBusy && !historyDialog.open) {
     const zoomIn = event.key === "+" || event.key === "=";
     if (zoomIn || event.key === "-" || event.key === "0") {
       event.preventDefault();
@@ -320,26 +335,23 @@ window.addEventListener("keydown", (event) => {
     }
   }
   if (event.shiftKey) return;
-  const undoShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z";
+  const undoShortcut = command && key === "z";
   if (historyDialog.open && !undoShortcut) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+  if (command && key === "h") {
     event.preventDefault();
     if (!event.repeat) showHistory();
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
+  if (command && key === "o") {
     event.preventDefault();
     if (!isBusy && !event.repeat) elements.fileInput.click();
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && client) {
+  if (command && key === "s" && client) {
     event.preventDefault();
     if (!isBusy && !event.repeat && !elements.supportDialog.open) requestDownload();
     return;
   }
-  const target = event.target;
-  const editing = target instanceof HTMLElement && (target.isContentEditable ||
-    target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
   if (editing) return;
   if (undoShortcut && undoHistory.length) {
     event.preventDefault();
