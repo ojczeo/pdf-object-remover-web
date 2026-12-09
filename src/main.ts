@@ -124,7 +124,7 @@ app.innerHTML = `
         <button id="install-app" type="button" class="font-medium hover:underline" hidden>Install app</button>
         <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
-        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
+        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover-web" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
         <a class="inline-flex items-center gap-1.5 font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">${coffeeIcon} Buy me a coffee</a>
       </div>
     </footer>
