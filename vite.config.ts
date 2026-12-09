@@ -5,6 +5,9 @@ export default defineConfig({
   plugins: [tailwindcss()],
   base: "./",
   assetsInclude: ["**/*.wasm"],
+  optimizeDeps: {
+    exclude: ["mupdf"],
+  },
   worker: {
     format: "es",
   },

@@ -110,12 +110,6 @@ app.innerHTML = `
           Image and vector removal uses bounding-box redaction. Overlapping content may also be removed.
         </div>
         <ul class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-4 py-3" id="object-list"></ul>
-        <div class="border-t border-slate-200 p-4 dark:border-slate-800">
-          <button class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/60" id="delete-button" type="button" disabled>
-            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
-            Delete selected object
-          </button>
-        </div>
       </aside>
     </div>
 
@@ -158,7 +152,6 @@ const elements = {
   themeSelect: get<HTMLSelectElement>("#theme-select"),
   objectList: get<HTMLUListElement>("#object-list"),
   objectCount: get<HTMLSpanElement>("#object-count"),
-  deleteButton: get<HTMLButtonElement>("#delete-button"),
   allPages: get<HTMLInputElement>("#all-pages"),
   textByLocation: get<HTMLInputElement>("#text-by-location"),
   previousButton: get<HTMLButtonElement>("#previous-button"),
@@ -197,7 +190,6 @@ elements.saveButton.addEventListener("click", () => void downloadPdf());
 elements.supportDismissButton.addEventListener("click", () => {
   elements.supportDialog.close();
 });
-elements.deleteButton.addEventListener("click", () => void deleteSelectedObject());
 elements.previousButton.addEventListener("click", () => void goToPage(pageIndex - 1));
 elements.nextButton.addEventListener("click", () => void goToPage(pageIndex + 1));
 elements.pageInput.addEventListener("change", () => {
@@ -413,7 +405,6 @@ function renderObjectList(objects: PdfObjectInfo[]) {
   elements.objectList.replaceChildren();
   elements.objectCount.textContent = String(objects.length);
   selectedObject = undefined;
-  elements.deleteButton.disabled = true;
 
   if (!objects.length) {
     const empty = document.createElement("li");
@@ -425,11 +416,11 @@ function renderObjectList(objects: PdfObjectInfo[]) {
 
   for (const object of objects) {
     const row = document.createElement("li");
-    row.className = "min-w-0";
+    row.className = "flex min-w-0 items-stretch gap-2";
     const button = document.createElement("button");
     button.type = "button";
     button.className =
-      "grid w-full gap-1 rounded-lg border border-slate-200 bg-white p-2 text-left transition hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950";
+      "grid min-w-0 flex-1 gap-1 rounded-lg border border-slate-200 bg-white p-2 text-left transition hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950";
     button.setAttribute("aria-pressed", "false");
     const title = document.createElement("span");
     title.className = "text-sm font-semibold text-slate-800 dark:text-slate-100";
@@ -439,18 +430,41 @@ function renderObjectList(objects: PdfObjectInfo[]) {
     details.textContent =
       object.type === "text" ? object.details : `${object.details} · ${formatRect(object.bbox)}`;
     button.append(title, details);
-    button.addEventListener("click", () => selectObject(object, button));
-    row.append(button);
+    const deleteObjectButton = document.createElement("button");
+    deleteObjectButton.type = "button";
+    deleteObjectButton.className =
+      "object-delete grid size-10 shrink-0 place-items-center self-stretch rounded-lg border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-red-600 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/60";
+    deleteObjectButton.setAttribute("aria-label", `Delete ${object.type} object`);
+    deleteObjectButton.title = "Delete selected object";
+    deleteObjectButton.hidden = true;
+    deleteObjectButton.innerHTML =
+      '<svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>';
+    deleteObjectButton.addEventListener("click", () => void deleteSelectedObject());
+    button.addEventListener("click", () => selectObject(object, button, deleteObjectButton));
+    row.append(button, deleteObjectButton);
     elements.objectList.append(row);
   }
 }
 
-function selectObject(object: PdfObjectInfo, button: HTMLButtonElement) {
+function selectObject(
+  object: PdfObjectInfo,
+  button: HTMLButtonElement,
+  deleteObjectButton: HTMLButtonElement,
+) {
   elements.objectList
     .querySelectorAll<HTMLButtonElement>("button")
-    .forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+    .forEach((item) => {
+      if (!item.classList.contains("object-delete")) {
+        item.setAttribute("aria-pressed", String(item === button));
+      }
+    });
+  elements.objectList
+    .querySelectorAll<HTMLButtonElement>(".object-delete")
+    .forEach((item) => {
+      item.hidden = item !== deleteObjectButton;
+    });
   selectedObject = object;
-  elements.deleteButton.disabled = false;
+  deleteObjectButton.hidden = false;
 
   if (!renderedPage) return;
   renderedPage.querySelector(".highlight")?.remove();
@@ -547,7 +561,11 @@ function setBusy(nextBusy: boolean, message?: string) {
   elements.zoomSlider.disabled = nextBusy || !client;
   elements.fitButton.disabled = nextBusy || !client;
   elements.saveButton.disabled = nextBusy || !client;
-  elements.deleteButton.disabled = nextBusy || !selectedObject;
+  elements.objectList
+    .querySelectorAll<HTMLButtonElement>(".object-delete")
+    .forEach((button) => {
+      button.disabled = nextBusy;
+    });
   elements.previousButton.disabled = nextBusy || !client || pageIndex === 0;
   elements.nextButton.disabled = nextBusy || !client || pageIndex >= pageCount - 1;
   elements.pageInput.disabled = nextBusy || !client;

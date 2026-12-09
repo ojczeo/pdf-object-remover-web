@@ -2,6 +2,8 @@
 
 This is a static, browser-only version of PDF Object Remover. It reads a selected PDF into memory, processes it with MuPDF.js/WebAssembly in a Web Worker, and downloads the edited bytes. The app does not upload documents or call a PDF-processing API.
 
+This application was inspired by [Profhameed’s PDF Object Remover](https://github.com/Profhameed/pdf-object-remover) and rewritten in TypeScript to run entirely in the browser.
+
 ## Run and build
 
 ```bash
@@ -12,6 +14,19 @@ npm run build
 ```
 
 Deploy the contents of `dist/` to a static web host. The generated `index.html`, JavaScript, and MuPDF WebAssembly file are all served as static assets; no server-side PDF processing is needed.
+
+## Deploy to GitHub Pages
+
+The repository includes [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml). It builds and deploys the app automatically after every push to the `main` branch.
+
+To enable it in GitHub:
+
+1. Push this repository, including the workflow file, to GitHub.
+2. Open **Settings → Pages**.
+3. Under **Build and deployment**, select **GitHub Actions** as the source.
+4. Push to `main` or start the **Deploy to GitHub Pages** workflow manually from the **Actions** tab.
+
+The workflow publishes `dist/` as a static Pages artifact. TypeScript is only used during the Vite build; no TypeScript files are served to visitors and no server is required at runtime.
 
 ## Supported workflows
 
