@@ -17,6 +17,7 @@ export class PdfWorkerClient {
     new URL("./pdf.worker.ts", import.meta.url),
     { type: "module" },
   );
+  private failure?: Error;
   private nextId = 0;
   private resolveReady: (() => void) | undefined;
   private readonly ready = new Promise<void>((resolve) => {
@@ -53,8 +54,7 @@ export class PdfWorkerClient {
 
     this.worker.addEventListener("error", (event) => {
       const error = new Error(event.message || "PDF worker failed.");
-      for (const pending of this.pending.values()) pending.reject(error);
-      this.pending.clear();
+      this.stop(error);
     });
   }
 
@@ -94,11 +94,17 @@ export class PdfWorkerClient {
   }
 
   destroy() {
+    this.stop(new Error("PDF worker was closed."));
+  }
+
+  private stop(error: Error) {
+    if (this.failure) return;
+    this.failure = error;
     this.worker.terminate();
     this.resolveReady?.();
     this.resolveReady = undefined;
     for (const pending of this.pending.values()) {
-      pending.reject(new Error("PDF worker was closed."));
+      pending.reject(error);
     }
     this.pending.clear();
   }
@@ -107,6 +113,7 @@ export class PdfWorkerClient {
     command: RequestWithoutId,
     transfer: Transferable[] = [],
   ): Promise<WorkerResponse> {
+    if (this.failure) return Promise.reject(this.failure);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

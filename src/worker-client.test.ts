@@ -51,3 +51,12 @@ class FakeWorker extends EventTarget {
     this.dispatchEvent(new MessageEvent("message", { data }));
   }
 }
+
+it("rejects pending and subsequent commands after a startup failure", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  const client = new PdfWorkerClient();
+  const opening = client.open(new ArrayBuffer(4));
+  workers[0].dispatchEvent(new Event("error"));
+  await expect(opening).rejects.toThrow("PDF worker failed");
+  await expect(client.save()).rejects.toThrow("PDF worker failed");
+});

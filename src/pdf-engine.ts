@@ -107,6 +107,21 @@ export class BrowserPdfEngine {
     scope: PageScope,
     textMode: TextRemovalMode,
   ): number {
+    const before = this.save();
+    try {
+      return this.applyRemoval(object, currentPage, scope, textMode);
+    } catch (error) {
+      this.open(before);
+      throw error;
+    }
+  }
+
+  private applyRemoval(
+    object: PdfObjectInfo,
+    currentPage: number,
+    scope: PageScope,
+    textMode: TextRemovalMode,
+  ): number {
     const document = this.requireDocument();
     const pageIndexes =
       scope === "document"
@@ -185,7 +200,12 @@ export class BrowserPdfEngine {
   }
 
   save(): ArrayBuffer {
-    return toArrayBuffer(this.requireDocument().saveToBuffer("garbage").asUint8Array());
+    const buffer = this.requireDocument().saveToBuffer("garbage");
+    try {
+      return toArrayBuffer(buffer.asUint8Array());
+    } finally {
+      buffer.destroy();
+    }
   }
 
   destroy() {

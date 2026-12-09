@@ -12,7 +12,172 @@
     <title>PDF Object Remover</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+  <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <header class="shrink-0 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
+      <div class="mx-auto flex max-w-[1800px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+        <div class="flex min-w-48 items-center gap-3">
+          <div class="grid size-10 place-items-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-600/25">
+            <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h7l4.25 4.5v12A1.75 1.75 0 0 1 16.5 22h-9A1.75 1.75 0 0 1 5.75 20.25V5.5A1.75 1.75 0 0 1 7.5 3.75Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14 4v5h4M8.5 14h7M8.5 17h4" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-sm font-semibold tracking-tight sm:text-base">PDF Object Remover</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Private, free, in-browser editing</p>
+          </div>
+        </div>
+
+        <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <input id="file-input" type="file" accept="application/pdf,.pdf" hidden />
+          <button id="open-button" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium shadow-sm transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800" type="button">
+            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" /></svg>
+            Open PDF
+          </button>
+          <button id="history-button" type="button" aria-haspopup="dialog" class="rounded-xl border px-3 py-2 text-sm font-medium">History</button>
+          <button id="undo-button" type="button" disabled class="rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-45">Undo</button>
+          <button id="save-button" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-45" type="button" disabled>
+            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0 4.5-4.5M12 16l-4.5-4.5M5 20h14" /></svg>
+            Download
+          </button>
+          <span class="mx-1 hidden h-8 w-px bg-slate-200 sm:block dark:bg-slate-800"></span>
+          <label class="sr-only" for="theme-select">Color theme</label>
+          <select id="theme-select" class="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            <option value="system">System theme</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <div class="mx-auto grid min-h-0 w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:overflow-hidden">
+      <section class="flex min-h-[62vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:min-h-0" aria-label="PDF workspace">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <div class="min-w-0">
+            <p class="text-xs font-medium uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">Document preview</p>
+            <p id="file-title" class="mt-0.5 truncate text-sm font-medium text-slate-700 dark:text-slate-200">No document open</p>
+          </div>
+          <div class="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800">
+            <label class="text-xs font-medium text-slate-500 dark:text-slate-400" for="zoom-slider">Zoom</label>
+            <input id="zoom-slider" class="w-20 accent-indigo-600 disabled:opacity-40 sm:w-24" type="range" min="10" max="500" value="100" disabled />
+            <span id="zoom-value" class="min-w-10 text-right text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">Fit</span>
+            <button id="fit-button" class="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700" type="button" disabled>Fit</button>
+          </div>
+        </div>
+
+        <div class="viewer grid min-h-0 flex-1 place-items-center overflow-auto p-4 sm:p-8" id="viewer" aria-label="PDF page preview">
+          <div class="max-w-sm text-center">
+            <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+              <svg aria-hidden="true" class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h7l4.25 4.5v12A1.75 1.75 0 0 1 16.5 22h-9A1.75 1.75 0 0 1 5.75 20.25V5.5A1.75 1.75 0 0 1 7.5 3.75Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M14 4v5h4M8.5 14h7M8.5 17h4" /></svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Start with a PDF</p>
+            <p class="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Choose a file from your device. It stays in this browser and is never uploaded.</p>
+            <button id="choose-pdf-button" class="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700" type="button">Choose PDF</button>
+          </div>
+        </div>
+
+        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 dark:border-slate-800" aria-label="PDF page navigation">
+          <div class="flex items-center gap-2">
+            <button class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" id="previous-button" type="button" aria-label="Previous page" disabled>
+              <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" /></svg>
+            </button>
+            <button class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" id="next-button" type="button" aria-label="Next page" disabled>
+              <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
+            </button>
+            <label class="ml-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400" for="page-input">Page
+              <input class="h-9 w-14 rounded-lg border border-slate-200 bg-white text-center text-sm font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" id="page-input" type="number" min="1" value="1" disabled />
+            </label>
+            <span class="text-xs tabular-nums text-slate-400 dark:text-slate-500" id="page-count">of 0</span>
+          </div>
+          <input class="w-28 accent-indigo-600 disabled:opacity-40 sm:w-48" id="page-slider" type="range" min="1" max="1" value="1" disabled aria-label="Page" />
+        </nav>
+      </section>
+
+      <aside class="flex h-[60vh] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:h-auto" aria-label="Page objects">
+        <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Page objects</h2>
+            <span id="object-count" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">0</span>
+          </div>
+          <p class="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Select an item to highlight its position.</p>
+        </div>
+
+        <div class="grid gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <label class="flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
+            <input id="all-pages" class="mt-0.5 size-4 accent-indigo-600" type="checkbox" checked />
+            <span><span class="block font-medium text-slate-700 dark:text-slate-200">Apply across pages</span><span class="text-slate-500 dark:text-slate-400">Remove matching items throughout the PDF</span></span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
+            <input id="text-by-location" class="mt-0.5 size-4 accent-indigo-600" type="checkbox" checked />
+            <span><span class="block font-medium text-slate-700 dark:text-slate-200">Match text by location</span><span class="text-slate-500 dark:text-slate-400">Turn off to remove the text everywhere</span></span>
+          </label>
+        </div>
+
+        <div class="mx-4 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-100">
+          Image and vector removal uses bounding-box redaction. Overlapping content may also be removed.
+        </div>
+        <ul class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-4 py-3" id="object-list"></ul>
+      </aside>
+    </div>
+
+    <footer class="mx-auto flex w-full max-w-[1800px] shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-4 text-xs text-slate-500 sm:px-6 dark:text-slate-400">
+      <p class="flex items-center gap-2"><span class="size-2 rounded-full bg-emerald-500"></span><span id="status" role="status" aria-live="polite">Ready. Select a PDF from your device.</span></p>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p class="hidden sm:block">Your documents stay on this device</p>
+        <button id="install-app" type="button" class="font-medium hover:underline" hidden>Install app</button>
+        <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
+        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
+        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover-web" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
+        <a class="inline-flex items-center gap-1.5 font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" class="size-[1em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg> Buy me a coffee</a>
+      </div>
+    </footer>
+
+    <dialog id="history-dialog" aria-labelledby="history-title" class="m-auto max-h-[80vh] w-[min(90vw,32rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="history-title" class="text-lg font-semibold">Removal history</h2>
+      <p id="history-empty" class="my-4 text-sm">No removals to show.</p>
+      <ol id="history-list" class="my-4 max-h-[50vh] space-y-2 overflow-auto"></ol>
+      <form method="dialog" class="text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
+    <dialog id="preview-dialog" aria-labelledby="preview-title" class="m-auto max-h-[85vh] max-w-[90vw] rounded-2xl bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="preview-title" class="mb-3 text-lg font-semibold">Before removal</h2>
+      <div id="preview-content" aria-live="polite"></div>
+      <form method="dialog" class="mt-4 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
+    <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title" class="m-auto w-[min(90vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
+      <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
+        <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
+        <dt>Removal history</dt><dd><kbd>Ctrl+H</kbd> / <kbd>⌘H</kbd></dd>
+        <dt>Zoom in / out</dt><dd>Ctrl or ⌘ with + / −</dd>
+        <dt>Fit page</dt><dd><kbd>Ctrl+0</kbd> / <kbd>⌘0</kbd></dd>
+        <dt>Undo last removal</dt><dd><kbd>Ctrl+Z</kbd> / <kbd>⌘Z</kbd></dd>
+        <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
+        <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
+        <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
+        <dt>Delete selected object</dt><dd><kbd>Delete</kbd> / <kbd>Backspace</kbd></dd>
+      </dl>
+      <p class="text-sm">Over the preview, pinch or hold Ctrl or ⌘ and scroll to zoom.</p>
+      <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
+
+    <dialog id="support-dialog" class="m-auto w-[min(90vw,28rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="support-title" aria-describedby="support-description">
+      <div class="p-6">
+        <div class="mb-4 grid size-12 text-2xl place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
+          <svg aria-hidden="true" class="size-[1em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg>
+        </div>
+        <h2 id="support-title" class="text-lg font-semibold tracking-tight">Support this project</h2>
+        <p id="support-description" class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">If PDF Object Remover was useful, you can support its development with a coffee. Either button downloads your PDF.</p>
+        <label class="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" id="skip-support"> Don’t show it anymore</label>
+        <div class="mt-6 flex flex-wrap justify-end gap-3">
+          <button id="support-dismiss" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" type="button">Maybe later</button>
+          <a id="support-coffee" class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" class="size-[1em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg> Buy me a coffee</a>
+        </div>
+      </div>
+    </dialog>
+  </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

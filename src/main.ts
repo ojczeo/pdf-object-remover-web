@@ -1,179 +1,10 @@
 import "./style.css";
 import { PdfWorkerClient } from "./worker-client";
-import type { PageScope, PdfObjectInfo, TextRemovalMode } from "./pdf-types";
+import { RemovalHistory, type RemovalEntry } from "./removal-history";
+import type { PdfObjectInfo } from "./pdf-types";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root element was not found.");
-
-const coffeeIcon = '<svg aria-hidden="true" class="size-[1em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg>';
-
-app.innerHTML = `
-  <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
-    <header class="shrink-0 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
-      <div class="mx-auto flex max-w-[1800px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-        <div class="flex min-w-48 items-center gap-3">
-          <div class="grid size-10 place-items-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-600/25">
-            <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h7l4.25 4.5v12A1.75 1.75 0 0 1 16.5 22h-9A1.75 1.75 0 0 1 5.75 20.25V5.5A1.75 1.75 0 0 1 7.5 3.75Z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M14 4v5h4M8.5 14h7M8.5 17h4" />
-            </svg>
-          </div>
-          <div>
-            <h1 class="text-sm font-semibold tracking-tight sm:text-base">PDF Object Remover</h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Private, free, in-browser editing</p>
-          </div>
-        </div>
-
-        <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <input id="file-input" type="file" accept="application/pdf,.pdf" hidden />
-          <button id="open-button" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium shadow-sm transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800" type="button">
-            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" /></svg>
-            Open PDF
-          </button>
-          <button id="history-button" type="button" aria-haspopup="dialog" class="rounded-xl border px-3 py-2 text-sm font-medium">History</button>
-          <button id="undo-button" type="button" disabled class="rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-45">Undo</button>
-          <button id="save-button" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-45" type="button" disabled>
-            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0 4.5-4.5M12 16l-4.5-4.5M5 20h14" /></svg>
-            Download
-          </button>
-          <span class="mx-1 hidden h-8 w-px bg-slate-200 sm:block dark:bg-slate-800"></span>
-          <label class="sr-only" for="theme-select">Color theme</label>
-          <select id="theme-select" class="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-            <option value="system">System theme</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </div>
-      </div>
-    </header>
-
-    <div class="mx-auto grid min-h-0 w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:overflow-hidden">
-      <section class="flex min-h-[62vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:min-h-0" aria-label="PDF workspace">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <div class="min-w-0">
-            <p class="text-xs font-medium uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">Document preview</p>
-            <p id="file-title" class="mt-0.5 truncate text-sm font-medium text-slate-700 dark:text-slate-200">No document open</p>
-          </div>
-          <div class="flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800">
-            <label class="text-xs font-medium text-slate-500 dark:text-slate-400" for="zoom-slider">Zoom</label>
-            <input id="zoom-slider" class="w-20 accent-indigo-600 disabled:opacity-40 sm:w-24" type="range" min="10" max="500" value="100" disabled />
-            <span id="zoom-value" class="min-w-10 text-right text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">Fit</span>
-            <button id="fit-button" class="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700" type="button" disabled>Fit</button>
-          </div>
-        </div>
-
-        <div class="viewer grid min-h-0 flex-1 place-items-center overflow-auto p-4 sm:p-8" id="viewer" aria-label="PDF page preview">
-          <div class="max-w-sm text-center">
-            <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
-              <svg aria-hidden="true" class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h7l4.25 4.5v12A1.75 1.75 0 0 1 16.5 22h-9A1.75 1.75 0 0 1 5.75 20.25V5.5A1.75 1.75 0 0 1 7.5 3.75Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M14 4v5h4M8.5 14h7M8.5 17h4" /></svg>
-            </div>
-            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Start with a PDF</p>
-            <p class="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Choose a file from your device. It stays in this browser and is never uploaded.</p>
-            <button id="choose-pdf-button" class="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700" type="button">Choose PDF</button>
-          </div>
-        </div>
-
-        <nav class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 dark:border-slate-800" aria-label="PDF page navigation">
-          <div class="flex items-center gap-2">
-            <button class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" id="previous-button" type="button" aria-label="Previous page" disabled>
-              <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" /></svg>
-            </button>
-            <button class="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" id="next-button" type="button" aria-label="Next page" disabled>
-              <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
-            </button>
-            <label class="ml-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400" for="page-input">Page
-              <input class="h-9 w-14 rounded-lg border border-slate-200 bg-white text-center text-sm font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" id="page-input" type="number" min="1" value="1" disabled />
-            </label>
-            <span class="text-xs tabular-nums text-slate-400 dark:text-slate-500" id="page-count">of 0</span>
-          </div>
-          <input class="w-28 accent-indigo-600 disabled:opacity-40 sm:w-48" id="page-slider" type="range" min="1" max="1" value="1" disabled aria-label="Page" />
-        </nav>
-      </section>
-
-      <aside class="flex h-[60vh] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:h-auto" aria-label="Page objects">
-        <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">Page objects</h2>
-            <span id="object-count" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">0</span>
-          </div>
-          <p class="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Select an item to highlight its position.</p>
-        </div>
-
-        <div class="grid gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <label class="flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
-            <input id="all-pages" class="mt-0.5 size-4 accent-indigo-600" type="checkbox" checked />
-            <span><span class="block font-medium text-slate-700 dark:text-slate-200">Apply across pages</span><span class="text-slate-500 dark:text-slate-400">Remove matching items throughout the PDF</span></span>
-          </label>
-          <label class="flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-600 dark:text-slate-300">
-            <input id="text-by-location" class="mt-0.5 size-4 accent-indigo-600" type="checkbox" checked />
-            <span><span class="block font-medium text-slate-700 dark:text-slate-200">Match text by location</span><span class="text-slate-500 dark:text-slate-400">Turn off to remove the text everywhere</span></span>
-          </label>
-        </div>
-
-        <div class="mx-4 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-100">
-          Image and vector removal uses bounding-box redaction. Overlapping content may also be removed.
-        </div>
-        <ul class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-4 py-3" id="object-list"></ul>
-      </aside>
-    </div>
-
-    <footer class="mx-auto flex w-full max-w-[1800px] shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-4 text-xs text-slate-500 sm:px-6 dark:text-slate-400">
-      <p class="flex items-center gap-2"><span class="size-2 rounded-full bg-emerald-500"></span><span id="status" role="status" aria-live="polite">Ready. Select a PDF from your device.</span></p>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p class="hidden sm:block">Your documents stay on this device</p>
-        <button id="install-app" type="button" class="font-medium hover:underline" hidden>Install app</button>
-        <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
-        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
-        <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover-web" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
-        <a class="inline-flex items-center gap-1.5 font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">${coffeeIcon} Buy me a coffee</a>
-      </div>
-    </footer>
-
-    <dialog id="history-dialog" aria-labelledby="history-title" class="m-auto max-h-[80vh] w-[min(90vw,32rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
-      <h2 id="history-title" class="text-lg font-semibold">Removal history</h2>
-      <p id="history-empty" class="my-4 text-sm">No removals to show.</p>
-      <ol id="history-list" class="my-4 max-h-[50vh] space-y-2 overflow-auto"></ol>
-      <form method="dialog" class="text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
-    </dialog>
-    <dialog id="preview-dialog" aria-labelledby="preview-title" class="m-auto max-h-[85vh] max-w-[90vw] rounded-2xl bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
-      <h2 id="preview-title" class="mb-3 text-lg font-semibold">Before removal</h2>
-      <div id="preview-content" aria-live="polite"></div>
-      <form method="dialog" class="mt-4 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
-    </dialog>
-    <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title" class="m-auto w-[min(90vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
-      <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
-      <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
-        <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
-        <dt>Removal history</dt><dd><kbd>Ctrl+H</kbd> / <kbd>⌘H</kbd></dd>
-        <dt>Zoom in / out</dt><dd>Ctrl or ⌘ with + / −</dd>
-        <dt>Fit page</dt><dd><kbd>Ctrl+0</kbd> / <kbd>⌘0</kbd></dd>
-        <dt>Undo last removal</dt><dd><kbd>Ctrl+Z</kbd> / <kbd>⌘Z</kbd></dd>
-        <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
-        <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
-        <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
-        <dt>Delete selected object</dt><dd><kbd>Delete</kbd> / <kbd>Backspace</kbd></dd>
-      </dl>
-      <p class="mb-2 text-sm standalone-shortcuts" hidden>In the installed app, you can also press O, S, Z, H, +, − or 0 without Ctrl or ⌘.</p>
-      <p class="text-sm">Over the preview, pinch or hold Ctrl or ⌘ and scroll to zoom.</p>
-      <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
-    </dialog>
-
-    <dialog id="support-dialog" class="m-auto w-[min(90vw,28rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="support-title" aria-describedby="support-description">
-      <div class="p-6">
-        <div class="mb-4 grid size-12 text-2xl place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
-          ${coffeeIcon}
-        </div>
-        <h2 id="support-title" class="text-lg font-semibold tracking-tight">Support this project</h2>
-        <p id="support-description" class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">If PDF Object Remover was useful, you can support its development with a coffee. Either button downloads your PDF.</p>
-        <label class="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" id="skip-support"> Don’t show it anymore</label>
-        <div class="mt-6 flex flex-wrap justify-end gap-3">
-          <button id="support-dismiss" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" type="button">Maybe later</button>
-          <a id="support-coffee" class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">${coffeeIcon} Buy me a coffee</a>
-        </div>
-      </div>
-    </dialog>
-  </main>
-`;
 
 const elements = {
   undoButton: get<HTMLButtonElement>("#undo-button"),
@@ -205,15 +36,8 @@ let client: PdfWorkerClient | undefined;
 let fileName = "";
 let pageIndex = 0;
 let pageCount = 0;
-interface RemovalEntry {
-  snapshot: ArrayBuffer;
-  object: PdfObjectInfo;
-  page: number;
-  count: number;
-  scope: PageScope;
-  textMode: TextRemovalMode;
-}
-const undoHistory: RemovalEntry[] = [];
+const history = new RemovalHistory();
+const undoHistory = history.entries;
 let selectedObject: PdfObjectInfo | undefined;
 let manualZoom: number | null = null;
 let renderedPage: HTMLDivElement | undefined;
@@ -228,11 +52,6 @@ let isBusy = false;
 type ThemePreference = "system" | "light" | "dark";
 let themePreference: ThemePreference = "system";
 const darkModePreference = window.matchMedia("(prefers-color-scheme: dark)");
-
-const standaloneMode = window.matchMedia("(display-mode: standalone)");
-const standaloneHelp = get<HTMLElement>(".standalone-shortcuts");
-standaloneHelp.hidden = !standaloneMode.matches;
-standaloneMode.addEventListener("change", () => { standaloneHelp.hidden = !standaloneMode.matches; });
 
 const shortcutsDialog = get<HTMLDialogElement>("#shortcuts-dialog");
 get<HTMLButtonElement>("#shortcuts-button").addEventListener("click", () => shortcutsDialog.showModal());
@@ -251,7 +70,7 @@ async function previewRemoval(entry: RemovalEntry) {
     content.replaceChildren();
   }, { once: true });
   try {
-    await reader.open(entry.snapshot.slice(0));
+    await history.restoreBefore(reader, entry);
     const page = await reader.render(entry.page - 1, 1800, 1800, null);
     const bitmap = await createImageBitmap(new Blob([page.image], { type: "image/png" }));
     try {
@@ -315,17 +134,8 @@ get<HTMLButtonElement>("#history-button").addEventListener("click", showHistory)
 
 window.addEventListener("keydown", (event) => {
   if (previewDialog.open || shortcutsDialog.open || elements.supportDialog.open) return;
-  if (event.defaultPrevented || event.isComposing || event.altKey || (event.ctrlKey && event.metaKey)) return;
-  const target = event.target;
-  const editing = target instanceof HTMLElement && (target.isContentEditable ||
-    target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
-  // Standalone Chrome may consume system shortcuts before dispatching keydown.
-  // Provide unmodified equivalents there, but never while entering form data.
-  const modified = event.metaKey || event.ctrlKey;
-  const standaloneKey = !modified && !editing && !(target instanceof HTMLSelectElement) && standaloneMode.matches;
-  const command = modified || standaloneKey;
-  const key = event.key.toLowerCase();
-  if (command && client && !isBusy && !historyDialog.open) {
+  if (event.defaultPrevented || event.isComposing || event.altKey) return;
+  if ((event.metaKey || event.ctrlKey) && client && !isBusy && !historyDialog.open) {
     const zoomIn = event.key === "+" || event.key === "=";
     if (zoomIn || event.key === "-" || event.key === "0") {
       event.preventDefault();
@@ -335,27 +145,30 @@ window.addEventListener("keydown", (event) => {
     }
   }
   if (event.shiftKey) return;
-  const undoShortcut = command && key === "z";
+  const undoShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z";
   if (historyDialog.open && !undoShortcut) return;
-  if (command && key === "h") {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
     event.preventDefault();
     if (!event.repeat) showHistory();
     return;
   }
-  if (command && key === "o") {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
     event.preventDefault();
-    if (!isBusy && !event.repeat) elements.fileInput.click();
+    if (!event.repeat) elements.openButton.click();
     return;
   }
-  if (command && key === "s" && client) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && client) {
     event.preventDefault();
-    if (!isBusy && !event.repeat && !elements.supportDialog.open) requestDownload();
+    if (!event.repeat) elements.saveButton.click();
     return;
   }
+  const target = event.target;
+  const editing = target instanceof HTMLElement && (target.isContentEditable ||
+    target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
   if (editing) return;
   if (undoShortcut && undoHistory.length) {
     event.preventDefault();
-    if (!event.repeat) void undoRemoval();
+    if (!event.repeat) elements.undoButton.click();
     return;
   }
   if (event.ctrlKey || event.metaKey || isBusy || !client || elements.supportDialog.open) return;
@@ -363,7 +176,7 @@ window.addEventListener("keydown", (event) => {
       event.key.startsWith("Arrow")) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
-    void goToPage(pageIndex + (event.key === "ArrowRight" ? 1 : -1));
+    (event.key === "ArrowRight" ? elements.nextButton : elements.previousButton).click();
   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     const buttons = Array.from(elements.objectList.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
     if (!buttons.length) return;
@@ -578,10 +391,11 @@ async function openPdfFile(file: File) {
     nextClient = new PdfWorkerClient();
     const data = await file.arrayBuffer();
     setStatus("Opening PDF locally…");
-    const result = await nextClient.open(data);
+    const result = await nextClient.open(data.slice(0));
     client?.destroy();
     client = nextClient;
-    undoHistory.length = 0;
+    history.reset(data);
+    listDirty = true;
     nextClient = undefined;
     fileName = file.name;
     elements.fileTitle.textContent = file.name;
@@ -609,7 +423,11 @@ async function openPdfFile(file: File) {
   }
 }
 
+let renderVersion = 0;
+let listDirty = true;
+let listedPage = -1;
 async function renderCurrentPage() {
+  const version = ++renderVersion;
   if (!client) return;
   try {
     const result = await client.render(
@@ -618,13 +436,20 @@ async function renderCurrentPage() {
       Math.max(elements.viewer.clientHeight - 36, 1),
       manualZoom,
     );
+    if (version !== renderVersion) return;
     pageCount = result.pageCount;
     renderedPageX = result.pageX;
     renderedPageY = result.pageY;
     renderedPageWidth = result.pageWidth;
     renderedPageHeight = result.pageHeight;
     renderImage(result.image, result.pageWidth * result.zoom, result.pageHeight * result.zoom);
-    renderObjectList(result.objects);
+    if (listDirty || listedPage !== pageIndex) {
+      renderObjectList(result.objects);
+      listedPage = pageIndex;
+      listDirty = false;
+    } else if (selectedObject) {
+      highlightObject(selectedObject);
+    }
     elements.zoomValue.textContent = `${Math.round(result.zoom * 100)}%`;
     if (manualZoom === null) {
       elements.zoomSlider.value = String(
@@ -633,6 +458,7 @@ async function renderCurrentPage() {
     }
     updateNavigation();
   } catch (error) {
+    if (version !== renderVersion) return;
     setStatus(`Could not render page: ${errorMessage(error)}`);
   }
 }
@@ -735,6 +561,10 @@ function selectObject(
   selectedObject = object;
   deleteObjectButton.hidden = false;
 
+  highlightObject(object);
+}
+
+function highlightObject(object: PdfObjectInfo) {
   if (!renderedPage) return;
   renderedPage.querySelector(".highlight")?.remove();
   const [x0, y0, x1, y1] = object.bbox;
@@ -768,15 +598,9 @@ async function deleteSelectedObject() {
     const successorKeys = [...buttons.slice(index + 1), ...buttons.slice(0, index)]
       .map(button => button.dataset.objectKey);
     const textMode = elements.textByLocation.checked ? "location" : "content";
-    const snapshot = await client.save();
-    const result = await client.remove(
-      target,
-      sourcePage,
-      scope,
-      textMode,
-    );
+    const result = await history.remove(client, { object: target, page: sourcePage + 1, scope, textMode });
     if (result.count > 0) {
-      undoHistory.push({ snapshot: snapshot.data, object: target, page: sourcePage + 1, count: result.count, scope, textMode });
+      listDirty = true;
       await renderCurrentPage();
       const remaining = Array.from(elements.objectList.querySelectorAll<HTMLButtonElement>("button[data-object-key]"));
       if (remaining.length && !remaining.includes(buttons[index]) && pageIndex === sourcePage) {
@@ -809,18 +633,11 @@ async function undoRemoval(entry = undoHistory.at(-1)) {
   try {
     // Replay later removals separately so a failure cannot alter the active PDF.
     rebuilt = new PdfWorkerClient();
-    await rebuilt.open(entry.snapshot.slice(0));
-    const remaining: RemovalEntry[] = [];
-    for (const later of undoHistory.slice(index + 1)) {
-      const snapshot = await rebuilt.save();
-      const { count } = await rebuilt.remove(later.object, later.page - 1, later.scope, later.textMode);
-      if (count) remaining.push({ ...later, snapshot: snapshot.data, count });
-    }
+    await history.undoOn(rebuilt, entry);
     client.destroy();
     client = rebuilt;
     rebuilt = undefined;
-    undoHistory.length = index;
-    for (const later of remaining) undoHistory.push(later);
+    listDirty = true;
     await renderCurrentPage();
     setStatus("Selected removal undone.");
   } catch (error) {
@@ -866,8 +683,8 @@ function updateNavigation() {
   elements.pageCount.textContent = `of ${pageCount}`;
   elements.pageInput.value = String(pageIndex + 1);
   elements.pageSlider.value = String(pageIndex + 1);
-  elements.previousButton.disabled = !client || pageIndex === 0;
-  elements.nextButton.disabled = !client || pageIndex >= pageCount - 1;
+  elements.previousButton.disabled = isBusy || !client || pageIndex === 0;
+  elements.nextButton.disabled = isBusy || !client || pageIndex >= pageCount - 1;
 }
 
 function setBusy(nextBusy: boolean, message?: string) {
@@ -886,8 +703,7 @@ function setBusy(nextBusy: boolean, message?: string) {
     .forEach((button) => {
       button.disabled = nextBusy;
     });
-  elements.previousButton.disabled = nextBusy || !client || pageIndex === 0;
-  elements.nextButton.disabled = nextBusy || !client || pageIndex >= pageCount - 1;
+  updateNavigation();
   elements.pageInput.disabled = nextBusy || !client;
   elements.pageSlider.disabled = nextBusy || !client;
   if (historyDialog.open) showHistory();
