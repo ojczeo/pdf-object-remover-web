@@ -119,6 +119,7 @@ app.innerHTML = `
       <p class="flex items-center gap-2"><span class="size-2 rounded-full bg-emerald-500"></span><span id="status" role="status" aria-live="polite">Ready. Select a PDF from your device.</span></p>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p class="hidden sm:block">Your documents stay on this device</p>
+        <button id="install-app" type="button" class="font-medium hover:underline" hidden>Install app</button>
         <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
@@ -751,3 +752,33 @@ window.addEventListener("beforeunload", () => {
   client?.destroy();
   if (imageUrl) URL.revokeObjectURL(imageUrl);
 });
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+}
+
+const installButton = get<HTMLButtonElement>("#install-app");
+let installPrompt: InstallPromptEvent | undefined;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event as InstallPromptEvent;
+  installButton.hidden = false;
+});
+installButton.addEventListener("click", async () => {
+  const prompt = installPrompt;
+  installPrompt = undefined;
+  installButton.hidden = true;
+  await prompt?.prompt();
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = undefined;
+  installButton.hidden = true;
+});
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    if (!client && !isBusy) setStatus("Ready for offline use. Select a PDF from your device.");
+  }).catch(() => {
+    if (!client && !isBusy) setStatus("Offline mode unavailable. You can still open a PDF.");
+  });
+}

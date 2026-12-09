@@ -4,6 +4,12 @@ This is a static, browser-only version of PDF Object Remover. It reads a selecte
 
 This application was inspired by [Profhameed’s PDF Object Remover](https://github.com/Profhameed/pdf-object-remover) and rewritten in TypeScript to run entirely in the browser.
 
+## Install and use offline
+
+Open the production app once over HTTPS (or localhost) and wait for **Ready for offline use**. The app caches the editor and PDF engine, not your documents. In Chrome, choose **Install app** in the footer when available, or use the install option in the browser menu. You can then reopen the app and edit and download local PDFs without a connection, even without installing it. Clearing site data removes the offline copy.
+
+To try this locally, run `npm run build` and `npm run preview`; the development server does not install a service worker.
+
 ## Run and build
 
 ```bash
