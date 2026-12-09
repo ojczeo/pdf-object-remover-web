@@ -1,6 +1,6 @@
 import "./style.css";
 import { PdfWorkerClient } from "./worker-client";
-import type { PdfObjectInfo } from "./pdf-types";
+import type { PageScope, PdfObjectInfo, TextRemovalMode } from "./pdf-types";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root element was not found.");
@@ -20,7 +20,7 @@ app.innerHTML = `
           </div>
           <div>
             <h1 class="text-sm font-semibold tracking-tight sm:text-base">PDF Object Remover</h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Private, in-browser editing</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Private, free, in-browser editing</p>
           </div>
         </div>
 
@@ -30,6 +30,7 @@ app.innerHTML = `
             <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" /></svg>
             Open PDF
           </button>
+          <button id="history-button" type="button" aria-haspopup="dialog" class="rounded-xl border px-3 py-2 text-sm font-medium">History</button>
           <button id="undo-button" type="button" disabled class="rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-45">Undo</button>
           <button id="save-button" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-45" type="button" disabled>
             <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0 4.5-4.5M12 16l-4.5-4.5M5 20h14" /></svg>
@@ -128,10 +129,22 @@ app.innerHTML = `
       </div>
     </footer>
 
+    <dialog id="history-dialog" aria-labelledby="history-title" class="m-auto max-h-[80vh] w-[min(90vw,32rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="history-title" class="text-lg font-semibold">Removal history</h2>
+      <p id="history-empty" class="my-4 text-sm">No removals to show.</p>
+      <ol id="history-list" class="my-4 max-h-[50vh] space-y-2 overflow-auto"></ol>
+      <form method="dialog" class="text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
+    <dialog id="preview-dialog" aria-labelledby="preview-title" class="m-auto max-h-[85vh] max-w-[90vw] rounded-2xl bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="preview-title" class="mb-3 text-lg font-semibold">Before removal</h2>
+      <div id="preview-content" aria-live="polite"></div>
+      <form method="dialog" class="mt-4 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
     <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title" class="m-auto w-[min(90vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
       <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
       <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
         <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
+        <dt>Removal history</dt><dd><kbd>Ctrl+H</kbd> / <kbd>⌘H</kbd></dd>
         <dt>Undo last removal</dt><dd><kbd>Ctrl+Z</kbd> / <kbd>⌘Z</kbd></dd>
         <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
         <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
@@ -189,7 +202,15 @@ let client: PdfWorkerClient | undefined;
 let fileName = "";
 let pageIndex = 0;
 let pageCount = 0;
-const undoHistory: ArrayBuffer[] = [];
+interface RemovalEntry {
+  snapshot: ArrayBuffer;
+  object: PdfObjectInfo;
+  page: number;
+  count: number;
+  scope: PageScope;
+  textMode: TextRemovalMode;
+}
+const undoHistory: RemovalEntry[] = [];
 let selectedObject: PdfObjectInfo | undefined;
 let manualZoom: number | null = null;
 let renderedPage: HTMLDivElement | undefined;
@@ -208,9 +229,92 @@ const darkModePreference = window.matchMedia("(prefers-color-scheme: dark)");
 const shortcutsDialog = get<HTMLDialogElement>("#shortcuts-dialog");
 get<HTMLButtonElement>("#shortcuts-button").addEventListener("click", () => shortcutsDialog.showModal());
 
+const historyDialog = get<HTMLDialogElement>("#history-dialog");
+const previewDialog = get<HTMLDialogElement>("#preview-dialog");
+async function previewRemoval(entry: RemovalEntry) {
+  const content = get<HTMLElement>("#preview-content");
+  content.textContent = "Loading preview…";
+  previewDialog.showModal();
+  const reader = new PdfWorkerClient();
+  let closed = false;
+  previewDialog.addEventListener("close", () => {
+    closed = true;
+    reader.destroy();
+    content.replaceChildren();
+  }, { once: true });
+  try {
+    await reader.open(entry.snapshot.slice(0));
+    const page = await reader.render(entry.page - 1, 1800, 1800, null);
+    const bitmap = await createImageBitmap(new Blob([page.image], { type: "image/png" }));
+    try {
+      if (closed) return;
+      const [x0, y0, x1, y1] = entry.object.bbox;
+      const sx = bitmap.width / page.pageWidth;
+      const sy = bitmap.height / page.pageHeight;
+      const left = Math.max(0, Math.floor((x0 - page.pageX) * sx) - 3);
+      const top = Math.max(0, Math.floor((y0 - page.pageY) * sy) - 3);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.min(bitmap.width, Math.ceil((x1 - page.pageX) * sx) + 3) - left);
+      canvas.height = Math.max(1, Math.min(bitmap.height, Math.ceil((y1 - page.pageY) * sy) + 3) - top);
+      canvas.className = "max-h-[60vh] max-w-full object-contain";
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `Page ${entry.page}: ${entry.object.content || entry.object.details}`);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas unavailable.");
+      context.drawImage(bitmap, -left, -top);
+      content.replaceChildren(canvas);
+    } finally {
+      bitmap.close();
+    }
+  } catch (error) {
+    if (!closed) content.textContent = `Could not display preview: ${errorMessage(error)}`;
+  }
+}
+function showHistory() {
+  const list = get<HTMLOListElement>("#history-list");
+  list.replaceChildren();
+  get<HTMLElement>("#history-empty").hidden = undoHistory.length > 0;
+  for (const entry of undoHistory.slice().reverse()) {
+    const item = document.createElement("li");
+    const details = document.createElement("details");
+    const title = document.createElement("summary");
+    title.className = "cursor-pointer break-words font-medium";
+    title.textContent = `Page ${entry.page} · ${entry.object.content || entry.object.type}`;
+    const info = document.createElement("p");
+    info.className = "my-2 break-words text-sm";
+    info.textContent = `${entry.object.details} · Bounds: ${formatRect(entry.object.bbox)} · ${entry.count} removed (${entry.scope === "document" ? "all pages" : "current page"}).`;
+    details.append(title, info);
+    const undo = document.createElement("button");
+    undo.type = "button";
+    undo.textContent = "Undo";
+    undo.className = "shrink-0 rounded-lg border px-3 py-1 text-sm disabled:opacity-45";
+    undo.disabled = isBusy;
+    undo.setAttribute("aria-label", `Undo removal: ${title.textContent}`);
+    undo.addEventListener("click", () => void undoRemoval(entry));
+    item.className = "flex items-start justify-between gap-3";
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.textContent = "Preview";
+    preview.className = undo.className;
+    preview.addEventListener("click", () => void previewRemoval(entry));
+    details.className = "min-w-0 flex-1";
+    item.append(details, preview, undo);
+    list.append(item);
+  }
+  if (!historyDialog.open) historyDialog.showModal();
+}
+get<HTMLButtonElement>("#history-button").addEventListener("click", showHistory);
+
 window.addEventListener("keydown", (event) => {
-  if (shortcutsDialog.open || elements.supportDialog.open) return;
+  if (previewDialog.open || shortcutsDialog.open || elements.supportDialog.open) return;
   if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+  const undoShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z";
+  if (historyDialog.open && !undoShortcut) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+    event.preventDefault();
+    if (!event.repeat) showHistory();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
     event.preventDefault();
     if (!isBusy && !event.repeat) elements.fileInput.click();
@@ -225,7 +329,7 @@ window.addEventListener("keydown", (event) => {
   const editing = target instanceof HTMLElement && (target.isContentEditable ||
     target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
   if (editing) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && undoHistory.length) {
+  if (undoShortcut && undoHistory.length) {
     event.preventDefault();
     if (!event.repeat) void undoRemoval();
     return;
@@ -558,6 +662,8 @@ function renderObjectList(objects: PdfObjectInfo[]) {
     row.className = "relative flex min-w-0";
     const button = document.createElement("button");
     button.type = "button";
+    // Extraction IDs are renumbered when a preceding object is removed.
+    button.dataset.objectKey = JSON.stringify([object.type, object.bbox, object.content]);
     button.className =
       "grid min-w-0 flex-1 gap-1 rounded-lg border border-slate-200 bg-white p-2 aria-pressed:pr-11 text-left transition hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950";
     button.setAttribute("aria-pressed", "false");
@@ -632,18 +738,32 @@ async function deleteSelectedObject() {
   setBusy(true, "Removing selected content…");
   try {
     const target = selectedObject;
+    const sourcePage = pageIndex;
+    const buttons = Array.from(elements.objectList.querySelectorAll<HTMLButtonElement>("button[data-object-key]"));
+    const index = buttons.findIndex(button => button.getAttribute("aria-pressed") === "true");
+    const successorKeys = [...buttons.slice(index + 1), ...buttons.slice(0, index)]
+      .map(button => button.dataset.objectKey);
+    const textMode = elements.textByLocation.checked ? "location" : "content";
     const snapshot = await client.save();
     const result = await client.remove(
       target,
-      pageIndex,
+      sourcePage,
       scope,
-      elements.textByLocation.checked ? "location" : "content",
+      textMode,
     );
     if (result.count > 0) {
-      undoHistory.push(snapshot.data);
-      if (undoHistory.length > 10) undoHistory.shift();
+      undoHistory.push({ snapshot: snapshot.data, object: target, page: sourcePage + 1, count: result.count, scope, textMode });
+      await renderCurrentPage();
+      const remaining = Array.from(elements.objectList.querySelectorAll<HTMLButtonElement>("button[data-object-key]"));
+      if (remaining.length && !remaining.includes(buttons[index]) && pageIndex === sourcePage) {
+        const byKey = new Map(remaining.map(button => [button.dataset.objectKey, button]));
+        const nextKey = successorKeys.find(key => byKey.has(key));
+        const next = byKey.get(nextKey) ?? remaining[0];
+        next.click();
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+      }
     }
-    await renderCurrentPage();
     setStatus(
       result.count
         ? `Removed ${result.count} matching object(s). Download the edited PDF to keep the changes.`
@@ -656,19 +776,33 @@ async function deleteSelectedObject() {
   }
 }
 
-async function undoRemoval() {
-  const snapshot = undoHistory.at(-1);
-  if (!client || !snapshot || isBusy) return;
-  setBusy(true, "Restoring previous PDF…");
+async function undoRemoval(entry = undoHistory.at(-1)) {
+  if (!client || !entry || isBusy) return;
+  const index = undoHistory.indexOf(entry);
+  if (index < 0) return;
+  setBusy(true, "Restoring selected removal…");
+  let rebuilt: PdfWorkerClient | undefined;
   try {
-    // open transfers its buffer; retain the snapshot until restoration succeeds.
-    await client.open(snapshot.slice(0));
-    undoHistory.pop();
+    // Replay later removals separately so a failure cannot alter the active PDF.
+    rebuilt = new PdfWorkerClient();
+    await rebuilt.open(entry.snapshot.slice(0));
+    const remaining: RemovalEntry[] = [];
+    for (const later of undoHistory.slice(index + 1)) {
+      const snapshot = await rebuilt.save();
+      const { count } = await rebuilt.remove(later.object, later.page - 1, later.scope, later.textMode);
+      if (count) remaining.push({ ...later, snapshot: snapshot.data, count });
+    }
+    client.destroy();
+    client = rebuilt;
+    rebuilt = undefined;
+    undoHistory.length = index;
+    for (const later of remaining) undoHistory.push(later);
     await renderCurrentPage();
-    setStatus("Last removal undone.");
+    setStatus("Selected removal undone.");
   } catch (error) {
     setStatus(`Could not undo removal: ${errorMessage(error)}`);
   } finally {
+    rebuilt?.destroy();
     setBusy(false);
   }
 }
@@ -732,6 +866,7 @@ function setBusy(nextBusy: boolean, message?: string) {
   elements.nextButton.disabled = nextBusy || !client || pageIndex >= pageCount - 1;
   elements.pageInput.disabled = nextBusy || !client;
   elements.pageSlider.disabled = nextBusy || !client;
+  if (historyDialog.open) showHistory();
   if (message) setStatus(message);
 }
 

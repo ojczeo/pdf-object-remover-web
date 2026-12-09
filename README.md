@@ -36,7 +36,7 @@ The workflow publishes `dist/` as a static Pages artifact. TypeScript is only us
 
 ## Supported workflows
 
-Use **Undo** or **Ctrl+Z / ⌘Z** to reverse the last removal, including matches removed from multiple pages. Up to ten removals are kept in memory for the current PDF; opening another file or reloading clears the history.
+Use **Undo** or **Ctrl+Z / ⌘Z** to reverse the last removal, including matches removed from multiple pages. Open **History** (**Ctrl+H / ⌘H**, if not intercepted by the browser or OS) to inspect removals, newest first. Expand an entry for its details, or choose its **Undo** button to reverse that removal while reapplying later removals. History has no fixed entry limit and is kept in memory for the current PDF; opening another file or reloading clears the history.
 
 Select **Keyboard shortcuts** in the footer for a quick reference. Use **Ctrl+O / ⌘O** to open a PDF, **Ctrl+S / ⌘S** to download it, **← / →** to change pages, **↑ / ↓** to cycle through objects, and **Delete** or **Backspace** to remove the selected object after confirmation. Pinch over the preview to zoom with a trackpad.
 
