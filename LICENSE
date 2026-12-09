@@ -1,0 +1,9 @@
+The browser application in this directory is licensed under the GNU Affero
+General Public License, version 3 or (at your option) any later version.
+
+The full license text is available at:
+https://www.gnu.org/licenses/agpl-3.0.txt
+
+MuPDF.js and its WebAssembly engine are separately distributed under their
+upstream license. See https://github.com/ArtifexSoftware/mupdf.js for the
+applicable notices and license terms.

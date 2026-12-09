@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+.page-frame {
+  position: relative;
+  max-width: 100%;
+  box-shadow: 0 5px 22px #17203330;
+  background: white;
+}
+
+.viewer {
+  position: relative;
+  background-color: #f1f5f9;
+  background-image: radial-gradient(#94a3b8 0.7px, transparent 0.7px);
+  background-size: 18px 18px;
+}
+
+#viewer.dragover::after {
+  position: absolute;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  inset: 0.75rem;
+  border: 2px dashed #6366f1;
+  border-radius: 1rem;
+  background: rgb(238 242 255 / 92%);
+  color: #3730a3;
+  content: "Drop your PDF to open";
+  font-size: 1rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.dark .viewer {
+  background-color: #0f172a;
+  background-image: radial-gradient(#334155 0.7px, transparent 0.7px);
+}
+
+.dark #viewer.dragover::after {
+  border-color: #818cf8;
+  background: rgb(30 27 75 / 92%);
+  color: #e0e7ff;
+}
+
+.viewer.manual-zoom .page-frame {
+  max-width: none;
+  cursor: grab;
+}
+
+.viewer.manual-zoom:active .page-frame {
+  cursor: grabbing;
+}
+
+.page-frame canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.viewer.manual-zoom .page-frame canvas {
+  max-width: none;
+}
+
+.highlight {
+  position: absolute;
+  border: 2px solid #1473e6;
+  background: #1473e62e;
+  pointer-events: none;
+}
