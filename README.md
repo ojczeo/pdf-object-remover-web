@@ -2,6 +2,8 @@
 
 This is a static, browser-only version of PDF Object Remover. It reads a selected PDF into memory, processes it with MuPDF.js/WebAssembly in a Web Worker, and downloads the edited bytes. The app does not upload documents or call a PDF-processing API.
 
+![App](https://ojczeo.github.io/pdf-object-remover-web/)
+
 ![image](screenshot.png)
 
 ![image](pdf-editor.gif)
