@@ -5,6 +5,8 @@ import type { PdfObjectInfo } from "./pdf-types";
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root element was not found.");
 
+const coffeeIcon = '<svg aria-hidden="true" class="size-[1em] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg>';
+
 app.innerHTML = `
   <main class="flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
     <header class="shrink-0 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
@@ -120,7 +122,7 @@ app.innerHTML = `
         <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
-        <a class="font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
+        <a class="inline-flex items-center gap-1.5 font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">${coffeeIcon} Buy me a coffee</a>
       </div>
     </footer>
 
@@ -139,14 +141,15 @@ app.innerHTML = `
 
     <dialog id="support-dialog" class="m-auto w-[min(90vw,28rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="support-title" aria-describedby="support-description">
       <div class="p-6">
-        <div class="mb-4 grid size-12 place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
-          <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 9.5h11v6A4.5 4.5 0 0 1 11 20h-2a4.5 4.5 0 0 1-4.5-4.5v-6Zm11 2h2a2.5 2.5 0 1 1 0 5h-2M7 4v2m4-2v2m4-2v2" /></svg>
+        <div class="mb-4 grid size-12 text-2xl place-items-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
+          ${coffeeIcon}
         </div>
         <h2 id="support-title" class="text-lg font-semibold tracking-tight">Support this project</h2>
-        <p id="support-description" class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">If PDF Object Remover was useful, you can support its development with a coffee. Thank you!</p>
+        <p id="support-description" class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">If PDF Object Remover was useful, you can support its development with a coffee. Either button downloads your PDF.</p>
+        <label class="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" id="skip-support"> Don’t show it anymore</label>
         <div class="mt-6 flex flex-wrap justify-end gap-3">
           <button id="support-dismiss" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" type="button">Maybe later</button>
-          <a class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
+          <a id="support-coffee" class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">${coffeeIcon} Buy me a coffee</a>
         </div>
       </div>
     </dialog>
@@ -210,7 +213,7 @@ document.addEventListener("keydown", (event) => {
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && client) {
     event.preventDefault();
-    if (!isBusy && !event.repeat && !elements.supportDialog.open) void downloadPdf();
+    if (!isBusy && !event.repeat && !elements.supportDialog.open) requestDownload();
     return;
   }
   if (event.ctrlKey || event.metaKey || isBusy || !client || elements.supportDialog.open) return;
@@ -239,10 +242,34 @@ document.addEventListener("keydown", (event) => {
 elements.openButton.addEventListener("click", () => elements.fileInput.click());
 elements.choosePdfButton.addEventListener("click", () => elements.fileInput.click());
 elements.fileInput.addEventListener("change", () => void openSelectedFile());
-elements.saveButton.addEventListener("click", () => void downloadPdf());
-elements.supportDismissButton.addEventListener("click", () => {
-  elements.supportDialog.close();
+const skipSupport = get<HTMLInputElement>("#skip-support");
+const skipSupportKey = "pdf-object-remover-skip-support";
+try {
+  skipSupport.checked = localStorage.getItem(skipSupportKey) === "true";
+} catch {
+  // The checkbox still works for this session when storage is unavailable.
+}
+skipSupport.addEventListener("change", () => {
+  try {
+    localStorage.setItem(skipSupportKey, String(skipSupport.checked));
+  } catch {
+    // Keep using the in-memory checkbox state.
+  }
 });
+
+function requestDownload() {
+  if (!client || isBusy) return;
+  if (skipSupport.checked) void downloadPdf();
+  else elements.supportDialog.showModal();
+}
+
+elements.saveButton.addEventListener("click", requestDownload);
+function confirmDownload() {
+  elements.supportDialog.close();
+  void downloadPdf();
+}
+elements.supportDismissButton.addEventListener("click", confirmDownload);
+get<HTMLAnchorElement>("#support-coffee").addEventListener("click", confirmDownload);
 elements.previousButton.addEventListener("click", () => void goToPage(pageIndex - 1));
 elements.nextButton.addEventListener("click", () => void goToPage(pageIndex + 1));
 elements.pageInput.addEventListener("change", () => {
@@ -620,7 +647,6 @@ async function downloadPdf() {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(`Downloaded ${link.download}. Your original file was not overwritten.`);
-    if (!elements.supportDialog.open) elements.supportDialog.showModal();
   } catch (error) {
     setStatus(`Could not save edited PDF: ${errorMessage(error)}`);
   } finally {

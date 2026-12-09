@@ -39,7 +39,7 @@ Select **Keyboard shortcuts** in the footer for a quick reference. Use **Ctrl+O 
 - Remove an image or vector region on the current page or at the same coordinates on all pages.
 - Download a cleaned `*.edited.pdf` copy. The browser cannot overwrite the user's original path.
 - The object inspector scrolls independently so long lists do not resize the workspace.
-- The footer links to the author, source repository, and optional support page; a dismissible support prompt appears after each successful download.
+- The footer links to the author, source repository, and optional support page; a support prompt appears before downloading. Choose **Maybe later** or **Buy me a coffee** to download, or press **Esc** to cancel. Select **Don’t show it anymore** to skip the prompt on future downloads; this preference is saved locally.
 
 ## Important limitations
 
