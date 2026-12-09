@@ -30,6 +30,8 @@ The workflow publishes `dist/` as a static Pages artifact. TypeScript is only us
 
 ## Supported workflows
 
+Select **Keyboard shortcuts** in the footer for a quick reference. Use **Ctrl+O / ⌘O** to open a PDF, **Ctrl+S / ⌘S** to download it, **← / →** to change pages, **↑ / ↓** to cycle through objects, and **Delete** to remove the selected object after confirmation. Pinch over the preview to zoom with a trackpad.
+
 - Open a local PDF with the file chooser or drag and drop, browse pages, enter a page number, and use the page slider.
 - Fit pages to the viewer or zoom from 10% to 500%; scroll or drag to pan when manually zoomed.
 - Inspect page text, embedded images, and vector graphics, and select an item to highlight its bounds.

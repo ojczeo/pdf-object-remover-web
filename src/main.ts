@@ -117,11 +117,25 @@ app.innerHTML = `
       <p class="flex items-center gap-2"><span class="size-2 rounded-full bg-emerald-500"></span><span id="status" role="status" aria-live="polite">Ready. Select a PDF from your device.</span></p>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p class="hidden sm:block">Your documents stay on this device</p>
+        <button id="shortcuts-button" type="button" aria-haspopup="dialog" class="font-medium hover:underline">Keyboard shortcuts</button>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo" target="_blank" rel="noopener noreferrer">GitHub: @ojczeo</a>
         <a class="transition hover:text-indigo-600 dark:hover:text-indigo-300" href="https://github.com/ojczeo/pdf-object-remover" target="_blank" rel="noopener noreferrer">Project on GitHub</a>
         <a class="font-medium text-indigo-600 transition hover:text-indigo-700 dark:text-indigo-300 dark:hover:text-indigo-200" href="https://buymeacoffee.com/codelaborer" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
       </div>
     </footer>
+
+    <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-title" class="m-auto w-[min(90vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-slate-100">
+      <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
+      <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
+        <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
+        <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
+        <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
+        <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
+        <dt>Delete selected object</dt><dd><kbd>Delete</kbd></dd>
+      </dl>
+      <p class="text-sm">On a trackpad, pinch over the preview to zoom.</p>
+      <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
+    </dialog>
 
     <dialog id="support-dialog" class="m-auto w-[min(90vw,28rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="support-title" aria-describedby="support-description">
       <div class="p-6">
@@ -183,6 +197,45 @@ type ThemePreference = "system" | "light" | "dark";
 let themePreference: ThemePreference = "system";
 const darkModePreference = window.matchMedia("(prefers-color-scheme: dark)");
 
+const shortcutsDialog = get<HTMLDialogElement>("#shortcuts-dialog");
+get<HTMLButtonElement>("#shortcuts-button").addEventListener("click", () => shortcutsDialog.showModal());
+
+document.addEventListener("keydown", (event) => {
+  if (shortcutsDialog.open) return;
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
+    event.preventDefault();
+    if (!isBusy && !event.repeat) elements.fileInput.click();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && client) {
+    event.preventDefault();
+    if (!isBusy && !event.repeat && !elements.supportDialog.open) void downloadPdf();
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || isBusy || !client || elements.supportDialog.open) return;
+  if (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    void goToPage(pageIndex + (event.key === "ArrowRight" ? 1 : -1));
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const buttons = Array.from(elements.objectList.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
+    if (!buttons.length) return;
+    event.preventDefault();
+    const index = buttons.findIndex((button) => button.getAttribute("aria-pressed") === "true");
+    const next = event.key === "ArrowDown"
+      ? (index + 1) % buttons.length
+      : index <= 0 ? buttons.length - 1 : index - 1;
+    buttons[next].click();
+    buttons[next].focus();
+    buttons[next].scrollIntoView({ block: "nearest" });
+  } else if (event.key === "Delete" && selectedObject) {
+    event.preventDefault();
+    if (!event.repeat) void deleteSelectedObject();
+  }
+});
+
 elements.openButton.addEventListener("click", () => elements.fileInput.click());
 elements.choosePdfButton.addEventListener("click", () => elements.fileInput.click());
 elements.fileInput.addEventListener("change", () => void openSelectedFile());
@@ -216,6 +269,49 @@ darkModePreference.addEventListener("change", () => {
 elements.pageSlider.addEventListener("input", () => {
   void goToPage(Number(elements.pageSlider.value) - 1);
 });
+let gestureRenderPending = false;
+let gestureRenderActive = false;
+async function renderGestureZoom() {
+  gestureRenderPending = true;
+  if (gestureRenderActive) return;
+  gestureRenderActive = true;
+  while (gestureRenderPending) {
+    gestureRenderPending = false;
+    await renderCurrentPage();
+  }
+  gestureRenderActive = false;
+}
+
+function applyGestureZoom(scale: number) {
+  const percent = Math.min(500, Math.max(10, Math.round(scale * 100)));
+  if (!Number.isFinite(percent) || percent / 100 === manualZoom) return;
+  manualZoom = percent / 100;
+  elements.zoomSlider.value = String(percent);
+  void renderGestureZoom();
+}
+
+let pinchStartZoom: number | null = null;
+elements.viewer.addEventListener("wheel", (event) => {
+  if (!event.ctrlKey || !client || isBusy) return;
+  event.preventDefault();
+  if (pinchStartZoom !== null) return;
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? elements.viewer.clientHeight : 1);
+  applyGestureZoom(Number(elements.zoomSlider.value) / 100 * Math.exp(-delta / 100));
+}, { passive: false });
+
+// Safari reports trackpad pinches as gesture events with a cumulative scale.
+elements.viewer.addEventListener("gesturestart", (event) => {
+  if (!client || isBusy) return;
+  event.preventDefault();
+  pinchStartZoom = Number(elements.zoomSlider.value) / 100;
+}, { passive: false });
+elements.viewer.addEventListener("gesturechange", (event) => {
+  if (pinchStartZoom === null || isBusy) return;
+  event.preventDefault();
+  applyGestureZoom(pinchStartZoom * (event as Event & { scale: number }).scale);
+}, { passive: false });
+elements.viewer.addEventListener("gestureend", () => { pinchStartZoom = null; });
+
 elements.zoomSlider.addEventListener("input", () => {
   manualZoom = Number(elements.zoomSlider.value) / 100;
   void renderCurrentPage();
@@ -416,11 +512,11 @@ function renderObjectList(objects: PdfObjectInfo[]) {
 
   for (const object of objects) {
     const row = document.createElement("li");
-    row.className = "flex min-w-0 items-stretch gap-2";
+    row.className = "relative flex min-w-0";
     const button = document.createElement("button");
     button.type = "button";
     button.className =
-      "grid min-w-0 flex-1 gap-1 rounded-lg border border-slate-200 bg-white p-2 text-left transition hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950";
+      "grid min-w-0 flex-1 gap-1 rounded-lg border border-slate-200 bg-white p-2 aria-pressed:pr-11 text-left transition hover:bg-slate-50 aria-pressed:border-blue-500 aria-pressed:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:aria-pressed:bg-blue-950";
     button.setAttribute("aria-pressed", "false");
     const title = document.createElement("span");
     title.className = "text-sm font-semibold text-slate-800 dark:text-slate-100";
@@ -433,9 +529,9 @@ function renderObjectList(objects: PdfObjectInfo[]) {
     const deleteObjectButton = document.createElement("button");
     deleteObjectButton.type = "button";
     deleteObjectButton.className =
-      "object-delete grid size-10 shrink-0 place-items-center self-stretch rounded-lg border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-red-600 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/60";
+      "object-delete absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-md border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-red-600 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/60";
     deleteObjectButton.setAttribute("aria-label", `Delete ${object.type} object`);
-    deleteObjectButton.title = "Delete selected object";
+    deleteObjectButton.title = "Delete selected object (Delete)";
     deleteObjectButton.hidden = true;
     deleteObjectButton.innerHTML =
       '<svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>';
