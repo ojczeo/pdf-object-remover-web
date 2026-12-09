@@ -145,13 +145,15 @@ app.innerHTML = `
       <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
         <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
         <dt>Removal history</dt><dd><kbd>Ctrl+H</kbd> / <kbd>⌘H</kbd></dd>
+        <dt>Zoom in / out</dt><dd>Ctrl or ⌘ with + / −</dd>
+        <dt>Fit page</dt><dd><kbd>Ctrl+0</kbd> / <kbd>⌘0</kbd></dd>
         <dt>Undo last removal</dt><dd><kbd>Ctrl+Z</kbd> / <kbd>⌘Z</kbd></dd>
         <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
         <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
         <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
         <dt>Delete selected object</dt><dd><kbd>Delete</kbd> / <kbd>Backspace</kbd></dd>
       </dl>
-      <p class="text-sm">On a trackpad, pinch over the preview to zoom.</p>
+      <p class="text-sm">Over the preview, pinch or hold Ctrl or ⌘ and scroll to zoom.</p>
       <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
     </dialog>
 
@@ -307,7 +309,17 @@ get<HTMLButtonElement>("#history-button").addEventListener("click", showHistory)
 
 window.addEventListener("keydown", (event) => {
   if (previewDialog.open || shortcutsDialog.open || elements.supportDialog.open) return;
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+  if (event.defaultPrevented || event.isComposing || event.altKey) return;
+  if ((event.metaKey || event.ctrlKey) && client && !isBusy && !historyDialog.open) {
+    const zoomIn = event.key === "+" || event.key === "=";
+    if (zoomIn || event.key === "-" || event.key === "0") {
+      event.preventDefault();
+      if (event.key === "0") elements.fitButton.click();
+      else applyGestureZoom(Number(elements.zoomSlider.value) / 100 * (zoomIn ? 1.2 : 1 / 1.2));
+      return;
+    }
+  }
+  if (event.shiftKey) return;
   const undoShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z";
   if (historyDialog.open && !undoShortcut) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
@@ -438,7 +450,7 @@ function applyGestureZoom(scale: number) {
 
 let pinchStartZoom: number | null = null;
 elements.viewer.addEventListener("wheel", (event) => {
-  if (!event.ctrlKey || !client || isBusy) return;
+  if (!(event.ctrlKey || event.metaKey) || !client || isBusy) return;
   event.preventDefault();
   if (pinchStartZoom !== null) return;
   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? elements.viewer.clientHeight : 1);
