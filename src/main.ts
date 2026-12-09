@@ -30,6 +30,7 @@ app.innerHTML = `
             <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" /></svg>
             Open PDF
           </button>
+          <button id="undo-button" type="button" disabled class="rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-45">Undo</button>
           <button id="save-button" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-45" type="button" disabled>
             <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0 4.5-4.5M12 16l-4.5-4.5M5 20h14" /></svg>
             Download
@@ -131,6 +132,7 @@ app.innerHTML = `
       <h2 id="shortcuts-title" class="text-lg font-semibold">Keyboard shortcuts</h2>
       <dl class="my-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm">
         <dt>Open PDF</dt><dd><kbd>Ctrl+O</kbd> / <kbd>⌘O</kbd></dd>
+        <dt>Undo last removal</dt><dd><kbd>Ctrl+Z</kbd> / <kbd>⌘Z</kbd></dd>
         <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
         <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
         <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
@@ -158,6 +160,7 @@ app.innerHTML = `
 `;
 
 const elements = {
+  undoButton: get<HTMLButtonElement>("#undo-button"),
   openButton: get<HTMLButtonElement>("#open-button"),
   choosePdfButton: get<HTMLButtonElement>("#choose-pdf-button"),
   fileInput: get<HTMLInputElement>("#file-input"),
@@ -186,6 +189,7 @@ let client: PdfWorkerClient | undefined;
 let fileName = "";
 let pageIndex = 0;
 let pageCount = 0;
+const undoHistory: ArrayBuffer[] = [];
 let selectedObject: PdfObjectInfo | undefined;
 let manualZoom: number | null = null;
 let renderedPage: HTMLDivElement | undefined;
@@ -215,6 +219,14 @@ document.addEventListener("keydown", (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && client) {
     event.preventDefault();
     if (!isBusy && !event.repeat && !elements.supportDialog.open) requestDownload();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" &&
+      !elements.supportDialog.open && undoHistory.length &&
+      !(event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.closest("input, textarea, select")))) {
+    event.preventDefault();
+    if (!event.repeat) void undoRemoval();
     return;
   }
   if (event.ctrlKey || event.metaKey || isBusy || !client || elements.supportDialog.open) return;
@@ -264,6 +276,7 @@ function requestDownload() {
   else elements.supportDialog.showModal();
 }
 
+elements.undoButton.addEventListener("click", () => void undoRemoval());
 elements.saveButton.addEventListener("click", requestDownload);
 function confirmDownload() {
   elements.supportDialog.close();
@@ -439,6 +452,7 @@ async function openPdfFile(file: File) {
     const result = await nextClient.open(data);
     client?.destroy();
     client = nextClient;
+    undoHistory.length = 0;
     nextClient = undefined;
     fileName = file.name;
     elements.fileTitle.textContent = file.name;
@@ -605,7 +619,7 @@ function selectObject(
 }
 
 async function deleteSelectedObject() {
-  if (!client || !selectedObject) return;
+  if (!client || !selectedObject || isBusy) return;
   const scope = elements.allPages.checked ? "document" : "page";
   const scopeText = scope === "document" ? "all pages" : "the current page";
   const description =
@@ -616,12 +630,18 @@ async function deleteSelectedObject() {
 
   setBusy(true, "Removing selected content…");
   try {
+    const target = selectedObject;
+    const snapshot = await client.save();
     const result = await client.remove(
-      selectedObject,
+      target,
       pageIndex,
       scope,
       elements.textByLocation.checked ? "location" : "content",
     );
+    if (result.count > 0) {
+      undoHistory.push(snapshot.data);
+      if (undoHistory.length > 10) undoHistory.shift();
+    }
     await renderCurrentPage();
     setStatus(
       result.count
@@ -630,6 +650,23 @@ async function deleteSelectedObject() {
     );
   } catch (error) {
     setStatus(`Could not remove the selected content: ${errorMessage(error)}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function undoRemoval() {
+  const snapshot = undoHistory.at(-1);
+  if (!client || !snapshot || isBusy) return;
+  setBusy(true, "Restoring previous PDF…");
+  try {
+    // open transfers its buffer; retain the snapshot until restoration succeeds.
+    await client.open(snapshot.slice(0));
+    undoHistory.pop();
+    await renderCurrentPage();
+    setStatus("Last removal undone.");
+  } catch (error) {
+    setStatus(`Could not undo removal: ${errorMessage(error)}`);
   } finally {
     setBusy(false);
   }
@@ -683,6 +720,7 @@ function setBusy(nextBusy: boolean, message?: string) {
   elements.textByLocation.disabled = nextBusy;
   elements.zoomSlider.disabled = nextBusy || !client;
   elements.fitButton.disabled = nextBusy || !client;
+  elements.undoButton.disabled = nextBusy || !undoHistory.length;
   elements.saveButton.disabled = nextBusy || !client;
   elements.objectList
     .querySelectorAll<HTMLButtonElement>(".object-delete")
