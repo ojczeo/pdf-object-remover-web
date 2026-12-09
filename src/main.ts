@@ -136,7 +136,7 @@ app.innerHTML = `
         <dt>Download edited PDF</dt><dd><kbd>Ctrl+S</kbd> / <kbd>⌘S</kbd></dd>
         <dt>Previous / next page</dt><dd><kbd>←</kbd> / <kbd>→</kbd></dd>
         <dt>Previous / next object</dt><dd><kbd>↑</kbd> / <kbd>↓</kbd></dd>
-        <dt>Delete selected object</dt><dd><kbd>Delete</kbd></dd>
+        <dt>Delete selected object</dt><dd><kbd>Delete</kbd> / <kbd>Backspace</kbd></dd>
       </dl>
       <p class="text-sm">On a trackpad, pinch over the preview to zoom.</p>
       <form method="dialog" class="mt-5 text-right"><button class="rounded-lg border px-3 py-1.5">Close</button></form>
@@ -208,8 +208,8 @@ const darkModePreference = window.matchMedia("(prefers-color-scheme: dark)");
 const shortcutsDialog = get<HTMLDialogElement>("#shortcuts-dialog");
 get<HTMLButtonElement>("#shortcuts-button").addEventListener("click", () => shortcutsDialog.showModal());
 
-document.addEventListener("keydown", (event) => {
-  if (shortcutsDialog.open) return;
+window.addEventListener("keydown", (event) => {
+  if (shortcutsDialog.open || elements.supportDialog.open) return;
   if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
     event.preventDefault();
@@ -221,17 +221,18 @@ document.addEventListener("keydown", (event) => {
     if (!isBusy && !event.repeat && !elements.supportDialog.open) requestDownload();
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" &&
-      !elements.supportDialog.open && undoHistory.length &&
-      !(event.target instanceof HTMLElement &&
-        (event.target.isContentEditable || event.target.closest("input, textarea, select")))) {
+  const target = event.target;
+  const editing = target instanceof HTMLElement && (target.isContentEditable ||
+    target.closest('textarea, input:not([type="checkbox"]):not([type="range"]):not([type="button"])'));
+  if (editing) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && undoHistory.length) {
     event.preventDefault();
     if (!event.repeat) void undoRemoval();
     return;
   }
   if (event.ctrlKey || event.metaKey || isBusy || !client || elements.supportDialog.open) return;
-  if (event.target instanceof HTMLElement &&
-      (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return;
+  if (target instanceof HTMLElement && target.closest('input[type="range"], select') &&
+      event.key.startsWith("Arrow")) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     void goToPage(pageIndex + (event.key === "ArrowRight" ? 1 : -1));
@@ -246,11 +247,11 @@ document.addEventListener("keydown", (event) => {
     buttons[next].click();
     buttons[next].focus();
     buttons[next].scrollIntoView({ block: "nearest" });
-  } else if (event.key === "Delete" && selectedObject) {
+  } else if ((event.key === "Delete" || event.key === "Backspace") && selectedObject) {
     event.preventDefault();
     if (!event.repeat) void deleteSelectedObject();
   }
-});
+}, { capture: true });
 
 elements.openButton.addEventListener("click", () => elements.fileInput.click());
 elements.choosePdfButton.addEventListener("click", () => elements.fileInput.click());
